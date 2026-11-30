@@ -1,0 +1,81 @@
+/** Presentation templates: a theme plus an ordered list of typed slides. */
+
+export type Theme = {
+  bg: string;
+  fg: string;
+  muted: string;
+  accent: string;
+  /** Text color on top of `accent`. */
+  accentFg: string;
+  /** Card / panel background. */
+  surface: string;
+  line: string;
+  heading: "sans" | "serif" | "hand" | "display";
+  /** Marker color for **highlighted** title text. Without it, highlights use `accent`. */
+  highlight?: string;
+};
+
+export type Img = {
+  src: string;
+  alt: string;
+  /** Photographer name (Pexels). */
+  credit: string;
+};
+
+type Item = { title: string; body?: string };
+
+export type Slide =
+  | {
+      type: "cover";
+      /** split: text | photo · image: photo behind text · box: photo with a solid title box */
+      variant: "split" | "image" | "box";
+      eyebrow?: string;
+      /** Supports **highlight** markup. */
+      title: string;
+      subtitle?: string;
+      meta?: string;
+      image: Img;
+    }
+  | { type: "bullets"; title: string; intro?: string; items: Item[]; image?: Img }
+  | { type: "cards"; title: string; intro?: string; cards: Required<Item>[] }
+  | {
+      type: "stats";
+      title: string;
+      intro?: string;
+      stats: { value: string; label: string; delta?: string }[];
+    }
+  | {
+      type: "chart";
+      title: string;
+      intro?: string;
+      bars: { label: string; value: number; highlight?: boolean }[];
+      /** Axis floor, for values that sit in a narrow band (e.g. 90–100%). */
+      min?: number;
+      /** Suffix for value labels, e.g. "%". (Data must stay serializable — no functions.) */
+      unit?: string;
+      note?: { value: string; body: string };
+    }
+  | {
+      type: "table";
+      title: string;
+      intro?: string;
+      columns: string[];
+      rows: string[][];
+      /** Index of a column to emphasise. */
+      highlightCol?: number;
+      /** Render the last row as a totals row. */
+      totalRow?: boolean;
+    }
+  | { type: "timeline"; title: string; intro?: string; steps: { label: string; title: string; body: string }[] }
+  | { type: "quote"; quote: string; author: string; role?: string; image?: Img }
+  | { type: "closing"; title: string; subtitle?: string; items?: string[]; contact?: string[] };
+
+export type Template = {
+  slug: string;
+  title: string;
+  description: string;
+  category: "비즈니스" | "교육" | "연구" | "마케팅";
+  tags: string[];
+  theme: Theme;
+  slides: Slide[];
+};
