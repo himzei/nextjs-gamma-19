@@ -98,7 +98,7 @@ export async function fontEmbedCss(root: HTMLElement): Promise<string> {
 
 /* ------------------------------------------------------------------ capture */
 
-async function settle(root: HTMLElement) {
+export async function settle(root: HTMLElement) {
   await document.fonts.ready;
   await Promise.all(
     [...root.querySelectorAll("img")].map((img) => (img.complete ? img.decode().catch(() => {}) : new Promise((r) => (img.onload = img.onerror = r)))),

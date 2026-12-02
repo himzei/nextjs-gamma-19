@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# slide videos (captured layers, narration, rendered MP4)
+/.video-jobs

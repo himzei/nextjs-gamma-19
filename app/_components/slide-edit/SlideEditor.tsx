@@ -25,6 +25,7 @@ export default function SlideEditor({
   onSel,
   onCommit,
   onEditor,
+  onImage,
 }: {
   slide: Slide;
   theme: Theme;
@@ -33,6 +34,8 @@ export default function SlideEditor({
   onSel: (s: TextSelection) => void;
   onCommit: (s: Slide) => void;
   onEditor: (e: Editor | null) => void;
+  /** Double-click on the slide picture. */
+  onImage?: () => void;
 }) {
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const latest = useRef(slide);
@@ -81,6 +84,7 @@ export default function SlideEditor({
           version={slide}
           selected={sel?.path ?? null}
           editing={Boolean(editing)}
+          onImage={onImage}
           onSelect={(path) => onSel(path ? { path, editing: false, at: { x: 0, y: 0 } } : null)}
           onEdit={(path, at) => onSel({ path, editing: true, at })}
           onMove={(path, dx, dy, w) => {

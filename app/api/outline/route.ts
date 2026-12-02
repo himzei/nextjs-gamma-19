@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   try {
     parts = await exaoneStream(buildOutlineMessages(request), {
       maxTokens: 8192,
-      timeoutMs: 180_000,
+      timeoutMs: 420_000,
       signal: req.signal,
     });
   } catch (e) {

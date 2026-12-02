@@ -2,7 +2,7 @@
 
 import type Konva from "konva";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Layer, Line, Rect, Stage, Transformer } from "react-konva";
+import { Label, Layer, Line, Rect, Stage, Tag, Text, Transformer } from "react-konva";
 
 /*
  * Canvas layer over the active slide (Konva). It draws the hover / selection boxes of the
@@ -27,6 +27,17 @@ export function measure(frame: HTMLElement): Box[] {
     .filter((b) => b.w > 0 && b.h > 0);
 }
 
+/** Picture boxes of the slide (elements with data-image), in px of the frame. */
+export function measureImages(frame: HTMLElement): Omit<Box, "path">[] {
+  const r = frame.getBoundingClientRect();
+  return [...frame.querySelectorAll<HTMLElement>("[data-image]")]
+    .map((el) => {
+      const b = el.getBoundingClientRect();
+      return { x: b.left - r.left, y: b.top - r.top, w: b.width, h: b.height };
+    })
+    .filter((b) => b.w > 0 && b.h > 0);
+}
+
 export default function KonvaLayer({
   frame,
   version,
@@ -36,6 +47,7 @@ export default function KonvaLayer({
   onEdit,
   onMove,
   onResize,
+  onImage,
 }: {
   frame: HTMLElement;
   /** Changes whenever the slide re-renders, to re-measure the blocks. */
@@ -48,9 +60,13 @@ export default function KonvaLayer({
   /** Move by a delta in px of the current slide width. */
   onMove: (path: string, dx: number, dy: number, width: number) => void;
   onResize: (path: string, newWidth: number, dx: number, width: number) => void;
+  /** Double-click on the slide picture: open the media panel. */
+  onImage?: () => void;
 }) {
   const [size, setSize] = useState({ w: frame.clientWidth, h: frame.clientHeight });
   const [boxes, setBoxes] = useState<Box[]>([]);
+  const [images, setImages] = useState<Omit<Box, "path">[]>([]);
+  const [imageHover, setImageHover] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [guides, setGuides] = useState<{ v: number[]; h: number[] }>({ v: [], h: [] });
   const proxy = useRef<Konva.Rect>(null);
@@ -61,6 +77,7 @@ export default function KonvaLayer({
     const update = () => {
       setSize({ w: frame.clientWidth, h: frame.clientHeight });
       setBoxes(measure(frame));
+      setImages(measureImages(frame));
     };
     update();
     const ro = new ResizeObserver(update);
@@ -125,6 +142,39 @@ export default function KonvaLayer({
       }}
     >
       <Layer>
+        {/* the picture sits under the text boxes, so text wins where they overlap */}
+        {onImage &&
+          images.map((b, i) => (
+            <Rect
+              key={`img${i}`}
+              x={b.x + 2}
+              y={b.y + 2}
+              width={b.w - 4}
+              height={b.h - 4}
+              fill="transparent"
+              stroke={imageHover && !hover ? SELECT : undefined}
+              strokeWidth={2}
+              dash={[7, 5]}
+              onMouseEnter={() => {
+                setImageHover(true);
+                setCursor("pointer");
+              }}
+              onMouseLeave={() => {
+                setImageHover(false);
+                setCursor("default");
+              }}
+              onMouseDown={() => onSelect(null)}
+              onTouchStart={() => onSelect(null)}
+              onDblClick={() => onImage()}
+              onDblTap={() => onImage()}
+            />
+          ))}
+        {onImage && imageHover && !hover && !editing && images[0] && (
+          <Label x={images[0].x + images[0].w / 2} y={images[0].y + 14} offsetX={92} listening={false}>
+            <Tag fill="rgba(20,26,48,0.82)" cornerRadius={14} pointerDirection="none" />
+            <Text text="더블클릭하여 이미지 변경" fill="#fff" fontSize={13} fontStyle="600" padding={8} fontFamily="sans-serif" />
+          </Label>
+        )}
         {boxes.map((b) =>
           b.path === selected ? null : (
             <Rect

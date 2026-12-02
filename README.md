@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+PEXELS_API_KEY=
 
-## Getting Started
+EXAONE_API_KEY=
+EXAONE_MODEL=k-exaone_v2.5
 
-First, run the development server:
+# ── 영상 제작: Google Cloud Text-to-Speech (내레이션)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+# Google Cloud 콘솔에서 "Cloud Text-to-Speech API"를 사용 설정하고 API 키를 만들어 넣으세요.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+# https://console.cloud.google.com/apis/library/texttospeech.googleapis.com
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+GOOGLE_TTS_API_KEY=
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+# 기본 목소리 (예: ko-KR-Neural2-A, ko-KR-Neural2-C, ko-KR-Wavenet-A)
 
-## Learn More
+GOOGLE_TTS_VOICE=ko-KR-Neural2-A
 
-To learn more about Next.js, take a look at the following resources:
+# ── AI 이미지 생성 (선택): 없으면 무료 모드(45초에 1장, 작은 로고) — https://enter.pollinations.ai
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+POLLINATIONS_API_KEY=
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+# ── Pixabay 사진 검색 (선택) — https://pixabay.com/api/docs/
 
-## Deploy on Vercel
+PIXABAY_API_KEY=
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+# ── 영상 제작: 배경음악 자동 검색 (YouTube Data API v3)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# YouTube Data API v3를 사용 설정한 프로젝트의 API 키. 비워 두면 GOOGLE_TTS_API_KEY로 시도해요.
+
+YOUTUBE_API_KEY=

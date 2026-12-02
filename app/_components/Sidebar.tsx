@@ -21,8 +21,8 @@ export type Item = {
 };
 
 const primary: Item[] = [
-  { label: "생성하기", Icon: PlusIcon, active: true },
-  { label: "최근 채팅", Icon: ChatIcon },
+  { label: "생성하기", Icon: PlusIcon, href: "/" },
+  { label: "최근 채팅", Icon: ChatIcon, href: "/chats" },
   { label: "최근 gammas 문서", Icon: StackIcon },
 ];
 
@@ -52,7 +52,8 @@ export function NavItem({ label, Icon, hint, active, href = "#" }: Item) {
   );
 }
 
-export default function Sidebar() {
+/** `active`: label of the highlighted item (the home page highlights "생성하기"). */
+export default function Sidebar({ active = "생성하기" }: { active?: string }) {
   return (
     <aside className="flex w-[372px] shrink-0 flex-col overflow-y-auto border-r border-[#e8ebf1] bg-[#f7f8fa] px-4 pb-6 pt-6 [scrollbar-gutter:stable]">
       {/* workspace switcher */}
@@ -69,7 +70,7 @@ export default function Sidebar() {
 
       <ul className="flex flex-col gap-0.5">
         {primary.map((item) => (
-          <NavItem key={item.label} {...item} />
+          <NavItem key={item.label} {...item} active={item.label === active} />
         ))}
       </ul>
 

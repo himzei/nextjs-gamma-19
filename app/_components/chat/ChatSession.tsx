@@ -6,6 +6,7 @@ import { planLayouts } from "@/lib/deck-plan";
 import { LAYOUT_LABEL, type DeckEvent, type DeckRequest } from "@/lib/deck-types";
 import { clampCards, outlineToText, parseOutline, type Outline, type OutlineEvent, type OutlineRequest } from "@/lib/outline-types";
 import type { SetupForm, SetupRequest } from "@/lib/setup-types";
+import { saveChat, type ChatSnapshot } from "./chat-store";
 import { TEMPLATES } from "@/lib/templates/data";
 import type { Slide, Template, Theme } from "@/lib/templates/types";
 import {
@@ -51,33 +52,121 @@ const FORM_OPENED = "설정 양식 열림";
 // only ever called from event handlers (timestamps for the elapsed-time counters)
 const now = () => Date.now();
 
-export default function ChatSession({ request, template: chosen }: { request: SetupRequest; template?: Template }) {
+type Steps = Partial<Record<"template" | "plan" | "deck", StepStatus>>;
+
+/**
+ * A saved chat, made safe to show again: work that was still streaming when the page was
+ * left is settled the same way the stop button settles it.
+ */
+function restore(snap: ChatSnapshot) {
+  let log = snap.log as Entry[];
+  const steps = { ...(snap.steps as Steps) };
+  let outline = snap.outline as OutlineState | null;
+  let deck = snap.deck as DeckState | null;
+  let interrupted = false;
+
+  if (outline && (outline.status === "thinking" || outline.status === "writing")) {
+    interrupted = true;
+    outline = outline.outline.cards.length
+      ? { ...outline, status: "done" }
+      : { ...outline, status: "error", error: "개요 작성이 중간에 멈췄어요. 다시 만들어 주세요." };
+    steps.plan = outline.status === "done" ? "done" : "error";
+  }
+  if (deck) {
+    if (deck.revising !== undefined) {
+      interrupted = true;
+      deck = { ...deck, revising: undefined };
+    }
+    if (deck.status === "thinking" || deck.status === "writing") {
+      interrupted = true;
+      const slides = deck.slides.filter(Boolean) as Slide[];
+      deck = slides.length
+        ? { ...deck, status: "done", slides, progress: null }
+        : { ...deck, status: "error", error: "슬라이드 생성이 중간에 멈췄어요.", progress: null };
+      steps.deck = deck.status === "done" ? "done" : "error";
+    }
+  }
+  for (const k of Object.keys(steps) as (keyof Steps)[]) if (steps[k] === "running") steps[k] = "error";
+  if (interrupted) {
+    log = [...log, { kind: "assistant", text: "페이지를 떠나면서 진행 중이던 작업이 멈췄어요. 만들어 둔 부분까지 불러왔어요." }];
+  }
+  return { log, steps, outline, deck };
+}
+
+export default function ChatSession({
+  request,
+  template: chosen,
+  chatId,
+  resume,
+}: {
+  request: SetupRequest;
+  template?: Template;
+  /** Storage id of this chat (see chat-store). */
+  chatId: string;
+  /** Saved state to continue from, when reopening a chat from "최근 채팅". */
+  resume?: ChatSnapshot | null;
+}) {
   // frozen: a parent re-render must not re-run the (quota-limited) first request
   const [req] = useState(request);
   // without a chosen template the deck uses the first one; the chat only shows a card for a chosen one
   const template = chosen ?? TEMPLATES[0];
+  const [restored] = useState(() => (resume ? restore(resume) : null));
 
-  const [log, setLog] = useState<Entry[]>(() => [
-    ...(chosen ? [{ kind: "template" } as const] : []),
-    { kind: "user", text: req.prompt },
-  ]);
+  const [log, setLog] = useState<Entry[]>(
+    () =>
+      restored?.log ?? [
+        ...(chosen ? [{ kind: "template" } as const] : []),
+        { kind: "user", text: req.prompt },
+      ],
+  );
   const push = useCallback((...entries: Entry[]) => setLog((l) => [...l, ...entries]), []);
 
-  const [form, setForm] = useState<SetupForm | null>(null);
-  const [answers, setAnswers] = useState<Answers>({});
-  const [working, setWorking] = useState<string | null>("워크스페이스 설정하는 중");
+  const [form, setForm] = useState<SetupForm | null>(resume?.form ?? null);
+  const [answers, setAnswers] = useState<Answers>((resume?.answers as Answers) ?? {});
+  const [working, setWorking] = useState<string | null>(resume?.form ? null : "워크스페이스 설정하는 중");
   const [error, setError] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(true);
-  const [collapsed, setCollapsed] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(resume?.panelOpen ?? true);
+  const [collapsed, setCollapsed] = useState(resume?.collapsed ?? false);
   const [notify, setNotify] = useState<"off" | "on" | "dismissed">("off");
-  const [view, setView] = useState<View>("setup");
-  const [steps, setSteps] = useState<Partial<Record<"template" | "plan" | "deck", StepStatus>>>({});
+  const [view, setView] = useState<View>(resume?.view ?? "setup");
+  const [steps, setSteps] = useState<Steps>(restored?.steps ?? {});
 
-  const [outline, setOutline] = useState<OutlineState | null>(null);
-  const [deck, setDeck] = useState<DeckState | null>(null);
+  const [outline, setOutline] = useState<OutlineState | null>(restored?.outline ?? null);
+  const [deck, setDeck] = useState<DeckState | null>(restored?.deck ?? null);
   const [history, setHistory] = useState<{ past: DeckDoc[]; future: DeckDoc[] }>({ past: [], future: [] });
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState(resume?.selected ?? 0);
   const [presenting, setPresenting] = useState(false);
+
+  // the address bar points at this chat, so a reload (or "최근 채팅") reopens it
+  useEffect(() => {
+    const url = `/chat?id=${encodeURIComponent(chatId)}`;
+    if (window.location.pathname + window.location.search !== url) window.history.replaceState(null, "", url);
+  }, [chatId]);
+
+  // save the chat whenever it changes (debounced; streaming updates arrive many times a second)
+  const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const snap: ChatSnapshot = {
+        v: 1,
+        id: chatId,
+        request: req,
+        template: chosen?.slug,
+        log,
+        form,
+        answers,
+        view,
+        steps,
+        outline,
+        deck,
+        selected,
+        panelOpen,
+        collapsed,
+      };
+      setSaveFailed(!saveChat(snap, deck?.title || form?.title || req.prompt.slice(0, 80)));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [chatId, req, chosen, log, form, answers, view, steps, outline, deck, selected, panelOpen, collapsed]);
 
   const abortRef = useRef<AbortController | null>(null);
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -114,7 +203,10 @@ export default function ChatSession({ request, template: chosen }: { request: Se
   );
 
   const [attempt, setAttempt] = useState(0);
+  // a reopened chat that already has its questionnaire must not ask EXAONE again
+  const [hadForm] = useState(Boolean(resume?.form));
   useEffect(() => {
+    if (hadForm && attempt === 0) return;
     let alive = true;
     loadInitialSetup(req).then(
       (f) =>
@@ -134,7 +226,7 @@ export default function ChatSession({ request, template: chosen }: { request: Se
     return () => {
       alive = false;
     };
-  }, [req, attempt, applyForm]);
+  }, [req, attempt, applyForm, hadForm]);
 
   /* ---------------------------------------------------------------- 2. plan (outline) */
 
@@ -497,6 +589,11 @@ export default function ChatSession({ request, template: chosen }: { request: Se
                 }}
                 onDismiss={() => setNotify("dismissed")}
               />
+            )}
+            {saveFailed && (
+              <p className="mb-2 px-2 text-[13.5px] text-[#9b2c2c]">
+                브라우저 저장 공간이 가득 차서 이 채팅을 저장하지 못했어요. 최근 채팅에서 오래된 채팅을 지워 주세요.
+              </p>
             )}
             <Composer
               inputRef={inputRef}

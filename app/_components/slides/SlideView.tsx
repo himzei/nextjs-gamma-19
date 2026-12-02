@@ -97,7 +97,8 @@ function Body({
 
 function Photo({ img, style, eager }: { img: Img; style?: CSSProperties; eager?: boolean }) {
   return (
-    <div className="relative overflow-hidden" style={style}>
+    // data-image: the slide editor offers "double-click to change" on this box
+    <div className="relative overflow-hidden" style={style} data-image="">
       <Image src={img.src} alt={img.alt} fill unoptimized loading={eager ? "eager" : "lazy"} className="object-cover" />
     </div>
   );

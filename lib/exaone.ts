@@ -31,7 +31,9 @@ async function call(messages: ChatMessage[], opts: Options, stream: boolean): Pr
   const key = process.env.EXAONE_API_KEY;
   if (!key) throw new ExaoneError("EXAONE_API_KEY가 설정되지 않았습니다.", 500);
 
-  const timeout = AbortSignal.timeout(opts.timeoutMs ?? 90_000);
+  // Generous by default: K-EXAONE always reasons first, and a busy API can take minutes.
+  // (Node fetch waits at most 300 s for response headers, so non-streaming calls stay below that.)
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? 240_000);
   let res: Response;
   try {
     res = await fetch(ENDPOINT, {
@@ -52,7 +54,7 @@ async function call(messages: ChatMessage[], opts: Options, stream: boolean): Pr
     });
   } catch (e) {
     const timedOut = e instanceof DOMException && e.name === "TimeoutError";
-    throw new ExaoneError(timedOut ? "EXAONE 응답 시간이 초과되었습니다." : "EXAONE에 연결하지 못했습니다.", 504);
+    throw new ExaoneError(timedOut ? "EXAONE 응답 시간이 초과되었습니다. 서버가 붐빌 수 있으니 잠시 후 다시 시도해 주세요." : "EXAONE에 연결하지 못했습니다.", 504);
   }
 
   if (!res.ok) {

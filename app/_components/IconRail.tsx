@@ -15,7 +15,7 @@ import {
 } from "./icons";
 
 const items = [
-  { label: "홈", Icon: HomeIcon, href: "/", match: (p: string) => p === "/" },
+  { label: "홈", Icon: HomeIcon, href: "/", match: (p: string) => p === "/" || p.startsWith("/chats") },
   { label: "미디어", Icon: ImageIcon, href: "/media/images", match: (p: string) => p.startsWith("/media") },
   { label: "템플릿", Icon: LayersIcon, href: "/templates", match: (p: string) => p.startsWith("/templates") },
   { label: "사용자 지정", Icon: PaletteIcon, href: "#" },

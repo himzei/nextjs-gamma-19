@@ -18,8 +18,14 @@ export type Theme = {
 export type Img = {
   src: string;
   alt: string;
-  /** Photographer name (Pexels). */
+  /** Photographer name, or "AI 생성" for generated pictures. */
   credit: string;
+  /** Where the picture came from (absent = Pexels, as the generated decks use). */
+  source?: "pexels" | "pixabay" | "ai";
+  /** Photo page on the provider site. */
+  link?: string;
+  /** Prompt a generated picture was made from. */
+  prompt?: string;
 };
 
 type Item = { title: string; body?: string };

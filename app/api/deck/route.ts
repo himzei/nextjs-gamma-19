@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
   try {
     parts = await exaoneStream(buildDeckMessages(request, plan), {
       maxTokens: Math.min(4000 + targets.length * 700, 16000),
-      timeoutMs: 300_000,
+      timeoutMs: 900_000,
       signal: req.signal,
     });
   } catch (e) {

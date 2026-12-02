@@ -7,7 +7,8 @@ import { createPortal } from "react-dom";
 import { clearEdit, patchEdit } from "@/lib/slide-edit";
 import { LAYOUT_LABEL, type Layout } from "@/lib/deck-types";
 import { TEMPLATES } from "@/lib/templates/data";
-import type { Slide, Theme } from "@/lib/templates/types";
+import { SOURCES } from "@/lib/images-types";
+import type { Img, Slide, Theme } from "@/lib/templates/types";
 import {
   ChevronDownIcon,
   CloseIcon,
@@ -43,6 +44,17 @@ export type DeckDoc = { theme: Theme; slides: Slide[] };
 
 const FormatBar = dynamic(() => import("../slide-edit/FormatBar"), { ssr: false });
 const ShareDialog = dynamic(() => import("../export/ShareDialog"), { ssr: false });
+const MediaPanel = dynamic(() => import("../slide-edit/MediaPanel"), { ssr: false });
+const VideoDialog = dynamic(() => import("../video/VideoDialog"), { ssr: false });
+
+const slideImage = (s: Slide | undefined): Img | undefined => (s && "image" in s ? s.image : undefined);
+/** Title and a few lines of a slide, as context for AI image prompts. */
+function slideContext(s: Slide) {
+  const r = s as Record<string, unknown>;
+  const title = typeof r.title === "string" ? r.title : typeof r.quote === "string" ? r.quote : "";
+  const text = ["subtitle", "intro", "eyebrow"].map((k) => r[k]).filter((v): v is string => typeof v === "string").join(" · ");
+  return { title, text };
+}
 
 const HEADING_FONT: Record<Theme["heading"], string> = {
   sans: "font-sans",
@@ -282,9 +294,11 @@ function Editor({
   const [textSel, setTextSel] = useState<TextSelection>(null);
   const [tiptap, setTiptap] = useState<TiptapEditor | null>(null);
   const [selFor, setSelFor] = useState(selected);
+  const [media, setMedia] = useState(false);
   if (selFor !== selected) {
     setSelFor(selected);
     setTextSel(null);
+    setMedia(false);
   }
   const latest = useRef({ slides, theme, onChange });
   useEffect(() => {
@@ -315,6 +329,17 @@ function Editor({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#e4e7ee] bg-white shadow-[0_2px_10px_rgba(20,30,60,0.06)]">
+      {media && activeSlide && slideImage(activeSlide) && (
+        <MediaPanel
+          key={selected}
+          image={slideImage(activeSlide)!}
+          context={slideContext(activeSlide)}
+          deckImages={slides.map(slideImage).filter((x): x is Img => Boolean(x))}
+          onApply={(img) => commitActive({ ...activeSlide, image: img } as Slide)}
+          onClose={() => setMedia(false)}
+        />
+      )}
+
       {/* toolbar */}
       <div className="flex h-[64px] shrink-0 items-center gap-2 border-b border-[#eceef3] px-4">
         <button
@@ -332,6 +357,18 @@ function Editor({
         </ToolButton>
         <span className="mx-2 h-6 w-px bg-[#e4e7ee]" />
         <AddBlockMenu onAdd={(l) => insertAt(selected + 1, blankSlide(l))} />
+        <ToolButton
+          label={slideImage(activeSlide) ? "이미지 바꾸기" : "이 슬라이드에는 이미지가 없어요"}
+          disabled={!slideImage(activeSlide) || deck.revising !== undefined}
+          onClick={() => {
+            setTextSel(null);
+            setMedia(true);
+          }}
+        >
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <circle cx="9" cy="10" r="2" />
+          <path d="m21 16-5-5-9 9" />
+        </ToolButton>
         <span className="ml-auto text-[14px] text-[#8a90a2]">
           {deck.template.title} 템플릿 · 슬라이드 {slides.length}장
         </span>
@@ -355,7 +392,7 @@ function Editor({
           />
         ) : (
           <p className="text-[13.5px] text-[#8a90a2]">
-            슬라이드의 글자를 클릭해 선택하세요 · 끌어서 이동, 양옆 손잡이로 너비 조절 · 한 번 더 클릭(또는 Enter)하면 내용을 고칠 수 있어요
+            슬라이드의 글자를 클릭해 선택하세요 · 끌어서 이동, 양옆 손잡이로 너비 조절 · 한 번 더 클릭(또는 Enter)하면 내용을 고칠 수 있어요 · 이미지는 더블클릭해 바꿔요
           </p>
         )}
       </div>
@@ -410,6 +447,10 @@ function Editor({
                       onSel={setTextSel}
                       onCommit={commitActive}
                       onEditor={setTiptap}
+                      onImage={() => {
+                        setTextSel(null);
+                        setMedia(true);
+                      }}
                     />
                   </div>
                 ) : (
@@ -437,11 +478,14 @@ function Editor({
                   <span>
                     {i + 1} / {slides.length} · {LAYOUT_LABEL[s.type === "chart" ? "stats" : s.type]}
                   </span>
-                  {"image" in s && s.image && (
-                    <a href="https://www.pexels.com" target="_blank" rel="noopener noreferrer" className="hover:underline">
-                      사진: {s.image.credit} · Pexels
-                    </a>
-                  )}
+                  {"image" in s && s.image &&
+                    (s.image.source === "ai" ? (
+                      <span>AI 생성 이미지</span>
+                    ) : (
+                      <a href={s.image.link ?? SOURCES[s.image.source ?? "pexels"].site} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                        사진: {s.image.credit} · {SOURCES[s.image.source ?? "pexels"].label}
+                      </a>
+                    ))}
                 </div>
 
                 {/* add below */}
@@ -636,6 +680,7 @@ export function DeckActions({
 }) {
   const ready = deck.status === "done";
   const [sharing, setSharing] = useState(false);
+  const [filming, setFilming] = useState(false);
   const slides = deck.slides.filter((s): s is Slide => Boolean(s));
   return (
     <div className="flex items-center gap-1.5">
@@ -660,6 +705,18 @@ export function DeckActions({
           onClose={() => setSharing(false)}
         />
       )}
+      <button
+        onClick={() => setFilming(true)}
+        disabled={!ready}
+        className="ml-1 flex h-[46px] items-center gap-2 rounded-full border border-[#d6dcea] bg-white px-5 text-[17px] font-semibold text-[#1b2240] transition hover:bg-[#f4f6fa] disabled:opacity-50"
+      >
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="2" y="6" width="14" height="12" rx="2" />
+          <path d="m16 10 6-3v10l-6-3" />
+        </svg>
+        영상 제작
+      </button>
+      {filming && <VideoDialog title={deck.title} slides={slides} theme={deck.theme} onClose={() => setFilming(false)} />}
       <button
         onClick={onPresent}
         disabled={!ready}
