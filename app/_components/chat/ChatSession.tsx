@@ -525,6 +525,7 @@ export default function ChatSession({ request, template: chosen }: { request: Se
             {view === "deck" && deck && (
               <DeckActions
                 deck={deck}
+                current={selected}
                 onTheme={(t: Theme) => commitDeck({ theme: t, slides: deckSlides })}
                 onPresent={() => setPresenting(true)}
               />

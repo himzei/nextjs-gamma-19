@@ -1,6 +1,7 @@
 import Image from "next/image";
-import type { CSSProperties, ElementType, ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Img, Slide, Theme } from "@/lib/templates/types";
+import { E, EditScope } from "./Editable";
 
 /*
  * Renders one 16:9 slide. The frame is a CSS size container and every length below is in
@@ -24,15 +25,20 @@ type Ctx = { theme: Theme; eager?: boolean };
 /** A tint of `color` at `pct`% opacity. */
 const tint = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
 
+type TextTag = "p" | "h1" | "h2" | "h3" | "blockquote";
+
 function Heading({
   theme,
   size,
   as: Tag = "h2",
+  path,
   style,
   children,
-}: Ctx & { size: number; as?: ElementType; style?: CSSProperties; children: ReactNode }) {
+}: Ctx & { size: number; as?: TextTag; path?: string; style?: CSSProperties; children: ReactNode }) {
   return (
-    <Tag
+    <E
+      as={Tag}
+      path={path}
       className={HEADING_CLASS[theme.heading]}
       style={{
         fontSize: cq(size * HEADING_SCALE[theme.heading]),
@@ -41,7 +47,7 @@ function Heading({
       }}
     >
       {children}
-    </Tag>
+    </E>
   );
 }
 
@@ -67,16 +73,26 @@ function Rich({ theme, text, onAccent = false }: Ctx & { text: string; onAccent?
   });
 }
 
-function Eyebrow({ theme, children, color }: Ctx & { children: ReactNode; color?: string }) {
+function Eyebrow({ theme, children, color, path }: Ctx & { children: ReactNode; color?: string; path?: string }) {
   return (
-    <p style={{ fontSize: cq(1.25), letterSpacing: "0.06em", fontWeight: 600, color: color ?? theme.accent }}>
+    <E path={path} style={{ fontSize: cq(1.25), letterSpacing: "0.06em", fontWeight: 600, color: color ?? theme.accent }}>
       {children}
-    </p>
+    </E>
   );
 }
 
-function Body({ theme, children, size = 1.55, style }: Ctx & { children: ReactNode; size?: number; style?: CSSProperties }) {
-  return <p style={{ fontSize: cq(size), lineHeight: 1.6, color: theme.muted, ...style }}>{children}</p>;
+function Body({
+  theme,
+  children,
+  size = 1.55,
+  style,
+  path,
+}: Ctx & { children: ReactNode; size?: number; style?: CSSProperties; path?: string }) {
+  return (
+    <E path={path} style={{ fontSize: cq(size), lineHeight: 1.6, color: theme.muted, ...style }}>
+      {children}
+    </E>
+  );
 }
 
 function Photo({ img, style, eager }: { img: Img; style?: CSSProperties; eager?: boolean }) {
@@ -90,10 +106,14 @@ function Photo({ img, style, eager }: { img: Img; style?: CSSProperties; eager?:
 function Title({ theme, title, intro }: Ctx & { title: string; intro?: string }) {
   return (
     <div style={{ marginBottom: cq(2.6) }}>
-      <Heading theme={theme} size={3.3}>
+      <Heading theme={theme} size={3.3} path="title">
         <Rich theme={theme} text={title} />
       </Heading>
-      {intro && <Body theme={theme} style={{ marginTop: cq(0.9) }}>{intro}</Body>}
+      {intro && (
+        <Body theme={theme} path="intro" style={{ marginTop: cq(0.9) }}>
+          {intro}
+        </Body>
+      )}
     </div>
   );
 }
@@ -106,17 +126,18 @@ function Cover({ theme, slide, eager }: Ctx & { slide: Extract<Slide, { type: "c
   const text = (onAccent: boolean) => (
     <>
       {slide.eyebrow && (
-        <Eyebrow theme={theme} color={onAccent ? tint(theme.accentFg, 80) : undefined}>
+        <Eyebrow theme={theme} path="eyebrow" color={onAccent ? tint(theme.accentFg, 80) : undefined}>
           {slide.eyebrow}
         </Eyebrow>
       )}
-      <Heading theme={theme} as="h1" size={slide.variant === "box" ? 3.9 : 5.2} style={{ marginTop: cq(1.2) }}>
+      <Heading theme={theme} as="h1" size={slide.variant === "box" ? 3.9 : 5.2} path="title" style={{ marginTop: cq(1.2) }}>
         <Rich theme={theme} text={slide.title} onAccent={onAccent} />
       </Heading>
       {slide.subtitle && (
         <Body
           theme={theme}
           size={1.8}
+          path="subtitle"
           style={{ marginTop: cq(1.6), color: onAccent ? tint(theme.accentFg, 85) : theme.muted }}
         >
           {slide.subtitle}
@@ -131,7 +152,7 @@ function Cover({ theme, slide, eager }: Ctx & { slide: Extract<Slide, { type: "c
         <div className="flex flex-col justify-between" style={PAD}>
           <div />
           <div>{text(false)}</div>
-          {slide.meta ? <Body theme={theme} size={1.3}>{slide.meta}</Body> : <div />}
+          {slide.meta ? <Body theme={theme} size={1.3} path="meta">{slide.meta}</Body> : <div />}
         </div>
         <Photo img={slide.image} eager={eager} style={{ height: "100%" }} />
       </div>
@@ -155,7 +176,9 @@ function Cover({ theme, slide, eager }: Ctx & { slide: Extract<Slide, { type: "c
         >
           {text(true)}
           {slide.meta && (
-            <p style={{ marginTop: cq(2), fontSize: cq(1.25), color: tint(theme.accentFg, 75) }}>{slide.meta}</p>
+            <E path="meta" style={{ marginTop: cq(2), fontSize: cq(1.25), color: tint(theme.accentFg, 75) }}>
+              {slide.meta}
+            </E>
           )}
         </div>
       </div>
@@ -175,7 +198,7 @@ function Cover({ theme, slide, eager }: Ctx & { slide: Extract<Slide, { type: "c
       <div className="relative flex h-full flex-col justify-between" style={{ ...PAD, width: "62%" }}>
         <div />
         <div>{text(false)}</div>
-        {slide.meta ? <Body theme={theme} size={1.3}>{slide.meta}</Body> : <div />}
+        {slide.meta ? <Body theme={theme} size={1.3} path="meta">{slide.meta}</Body> : <div />}
       </div>
     </div>
   );
@@ -193,8 +216,14 @@ function Bullets({ theme, slide, eager }: Ctx & { slide: Extract<Slide, { type: 
             {i + 1}
           </span>
           <div>
-            <p style={{ fontSize: cq(1.75), fontWeight: 700, lineHeight: 1.35 }}>{item.title}</p>
-            {item.body && <Body theme={theme} size={1.4} style={{ marginTop: cq(0.3) }}>{item.body}</Body>}
+            <E path={`items.${i}.title`} style={{ fontSize: cq(1.75), fontWeight: 700, lineHeight: 1.35 }}>
+              {item.title}
+            </E>
+            {item.body && (
+              <Body theme={theme} size={1.4} path={`items.${i}.body`} style={{ marginTop: cq(0.3) }}>
+                {item.body}
+              </Body>
+            )}
           </div>
         </li>
       ))}
@@ -237,10 +266,12 @@ function Cards({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "cards" }
             }}
           >
             <p style={{ fontSize: cq(1.25), fontWeight: 700, color: theme.accent }}>{String(i + 1).padStart(2, "0")}</p>
-            <Heading theme={theme} as="h3" size={1.95} style={{ marginTop: cq(1.6) }}>
+            <Heading theme={theme} as="h3" size={1.95} path={`cards.${i}.title`} style={{ marginTop: cq(1.6) }}>
               {card.title}
             </Heading>
-            <Body theme={theme} size={1.35} style={{ marginTop: cq(0.8) }}>{card.body}</Body>
+            <Body theme={theme} size={1.35} path={`cards.${i}.body`} style={{ marginTop: cq(0.8) }}>
+              {card.body}
+            </Body>
           </div>
         ))}
       </div>
@@ -255,12 +286,16 @@ function Stats({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "stats" }
       <div className="grid" style={{ gridTemplateColumns: `repeat(${slide.stats.length}, 1fr)`, gap: cq(2) }}>
         {slide.stats.map((s, i) => (
           <div key={i} style={{ borderTop: `${cq(0.3)} solid ${theme.accent}`, paddingTop: cq(1.8) }}>
-            <Heading theme={theme} as="p" size={4.4} style={{ color: theme.accent, whiteSpace: "nowrap" }}>
+            <Heading theme={theme} as="p" size={4.4} path={`stats.${i}.value`} style={{ color: theme.accent, whiteSpace: "nowrap" }}>
               {s.value}
             </Heading>
-            <Body theme={theme} size={1.4} style={{ marginTop: cq(0.8) }}>{s.label}</Body>
+            <Body theme={theme} size={1.4} path={`stats.${i}.label`} style={{ marginTop: cq(0.8) }}>
+              {s.label}
+            </Body>
             {s.delta && (
-              <span
+              <E
+                as="span"
+                path={`stats.${i}.delta`}
                 className="inline-block rounded-full font-semibold"
                 style={{
                   marginTop: cq(1),
@@ -271,7 +306,7 @@ function Stats({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "stats" }
                 }}
               >
                 {s.delta}
-              </span>
+              </E>
             )}
           </div>
         ))}
@@ -337,10 +372,12 @@ function Chart({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "chart" }
               padding: cq(2.2),
             }}
           >
-            <Heading theme={theme} as="p" size={3.4} style={{ color: theme.accent }}>
+            <Heading theme={theme} as="p" size={3.4} path="note.value" style={{ color: theme.accent }}>
               {slide.note.value}
             </Heading>
-            <Body theme={theme} size={1.35} style={{ marginTop: cq(1) }}>{slide.note.body}</Body>
+            <Body theme={theme} size={1.35} path="note.body" style={{ marginTop: cq(1) }}>
+              {slide.note.body}
+            </Body>
           </div>
         )}
       </div>
@@ -357,13 +394,15 @@ function Table({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "table" }
         <thead>
           <tr style={{ borderBottom: `${cq(0.22)} solid ${theme.accent}` }}>
             {slide.columns.map((c, i) => (
-              <th
+              <E
+                as="th"
                 key={i}
+                path={`columns.${i}`}
                 className="text-left"
                 style={{ padding: `${cq(0.9)} ${cq(1.2)}`, color: theme.muted, fontWeight: 600, fontSize: cq(1.25) }}
               >
                 {c}
-              </th>
+              </E>
             ))}
           </tr>
         </thead>
@@ -380,8 +419,10 @@ function Table({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "table" }
                 }}
               >
                 {row.map((cell, c) => (
-                  <td
+                  <E
+                    as="td"
                     key={c}
+                    path={`rows.${r}.${c}`}
                     style={{
                       padding: `${cq(0.85)} ${cq(1.2)}`,
                       fontWeight: c === 0 || c === slide.highlightCol ? 700 : undefined,
@@ -389,7 +430,7 @@ function Table({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "table" }
                     }}
                   >
                     {cell}
-                  </td>
+                  </E>
                 ))}
               </tr>
             );
@@ -421,11 +462,15 @@ function Timeline({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "timel
                 boxShadow: `0 0 0 ${cq(0.5)} ${tint(theme.accent, 22)}`,
               }}
             />
-            <p style={{ marginTop: cq(1.8), fontSize: cq(1.25), fontWeight: 700, color: theme.accent }}>{s.label}</p>
-            <Heading theme={theme} as="h3" size={1.95} style={{ marginTop: cq(0.5) }}>
+            <E path={`steps.${i}.label`} style={{ marginTop: cq(1.8), fontSize: cq(1.25), fontWeight: 700, color: theme.accent }}>
+              {s.label}
+            </E>
+            <Heading theme={theme} as="h3" size={1.95} path={`steps.${i}.title`} style={{ marginTop: cq(0.5) }}>
               {s.title}
             </Heading>
-            <Body theme={theme} size={1.35} style={{ marginTop: cq(0.6) }}>{s.body}</Body>
+            <Body theme={theme} size={1.35} path={`steps.${i}.body`} style={{ marginTop: cq(0.6) }}>
+              {s.body}
+            </Body>
           </div>
         ))}
       </div>
@@ -439,11 +484,17 @@ function Quote({ theme, slide, eager }: Ctx & { slide: Extract<Slide, { type: "q
       <Heading theme={theme} as="p" size={9} style={{ color: theme.accent, lineHeight: 0.8, height: cq(4.5) }}>
         “
       </Heading>
-      <Heading theme={theme} as="blockquote" size={3} style={{ lineHeight: theme.heading === "hand" ? 1.15 : 1.4 }}>
+      <Heading theme={theme} as="blockquote" size={3} path="quote" style={{ lineHeight: theme.heading === "hand" ? 1.15 : 1.4 }}>
         {slide.quote}
       </Heading>
-      <p style={{ marginTop: cq(2.4), fontSize: cq(1.6), fontWeight: 700 }}>{slide.author}</p>
-      {slide.role && <Body theme={theme} size={1.35}>{slide.role}</Body>}
+      <E path="author" style={{ marginTop: cq(2.4), fontSize: cq(1.6), fontWeight: 700 }}>
+        {slide.author}
+      </E>
+      {slide.role && (
+        <Body theme={theme} size={1.35} path="role">
+          {slide.role}
+        </Body>
+      )}
     </div>
   );
   if (!slide.image) return <div className="absolute inset-0 flex">{content}</div>;
@@ -463,10 +514,14 @@ function Closing({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "closin
         style={{ width: cq(42), height: cq(42), right: cq(-12), bottom: cq(-16), background: tint(theme.accent, 14) }}
       />
       <div className="relative flex h-full flex-col justify-center" style={{ ...PAD, maxWidth: "82%" }}>
-        <Heading theme={theme} as="h2" size={4.6}>
+        <Heading theme={theme} as="h2" size={4.6} path="title">
           <Rich theme={theme} text={slide.title} />
         </Heading>
-        {slide.subtitle && <Body theme={theme} size={1.8} style={{ marginTop: cq(1.4) }}>{slide.subtitle}</Body>}
+        {slide.subtitle && (
+          <Body theme={theme} size={1.8} path="subtitle" style={{ marginTop: cq(1.4) }}>
+            {slide.subtitle}
+          </Body>
+        )}
         {slide.items && (
           <ol className="flex flex-col" style={{ marginTop: cq(2.6), gap: cq(1.3) }}>
             {slide.items.map((item, i) => (
@@ -484,7 +539,9 @@ function Closing({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "closin
                 }}
               >
                 <span style={{ color: theme.accent, fontWeight: 700 }}>{String(i + 1).padStart(2, "0")}</span>
-                <span>{item}</span>
+                <E as="span" path={`items.${i}`}>
+                  {item}
+                </E>
               </li>
             ))}
           </ol>
@@ -492,8 +549,10 @@ function Closing({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "closin
         {slide.contact && (
           <div className="flex flex-wrap" style={{ marginTop: cq(2.6), gap: cq(1) }}>
             {slide.contact.map((c, i) => (
-              <span
+              <E
+                as="span"
                 key={i}
+                path={`contact.${i}`}
                 className="rounded-full"
                 style={{
                   padding: `${cq(0.7)} ${cq(1.6)}`,
@@ -503,7 +562,7 @@ function Closing({ theme, slide }: Ctx & { slide: Extract<Slide, { type: "closin
                 }}
               >
                 {c}
-              </span>
+              </E>
             ))}
           </div>
         )}
@@ -552,7 +611,11 @@ export default function SlideView({ slide, theme, eager = false }: { slide: Slid
       style={{ background: theme.bg, color: theme.fg, wordBreak: "keep-all" }}
     >
       {/* inner wrapper so cqw resolves against the frame (an element can't query its own container) */}
-      <div className="absolute inset-0">{content}</div>
+      <div className="absolute inset-0">
+        <EditScope edits={slide.edits} theme={theme}>
+          {content}
+        </EditScope>
+      </div>
     </div>
   );
 }

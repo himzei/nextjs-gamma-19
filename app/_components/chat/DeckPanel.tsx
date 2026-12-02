@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import type { Editor as TiptapEditor } from "@tiptap/react";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { clearEdit, patchEdit } from "@/lib/slide-edit";
 import { LAYOUT_LABEL, type Layout } from "@/lib/deck-types";
 import { TEMPLATES } from "@/lib/templates/data";
 import type { Slide, Theme } from "@/lib/templates/types";
@@ -13,8 +16,8 @@ import {
   PlayIcon,
   PlusIcon,
   SparklesIcon,
-  UploadIcon,
 } from "../icons";
+import SlideEditor, { type TextSelection } from "../slide-edit/SlideEditor";
 import SlideView from "../slides/SlideView";
 import { useElapsed } from "./PlanPanel";
 import Squiggle from "./Squiggle";
@@ -37,6 +40,9 @@ export type DeckState = {
 };
 
 export type DeckDoc = { theme: Theme; slides: Slide[] };
+
+const FormatBar = dynamic(() => import("../slide-edit/FormatBar"), { ssr: false });
+const ShareDialog = dynamic(() => import("../export/ShareDialog"), { ssr: false });
 
 const HEADING_FONT: Record<Theme["heading"], string> = {
   sans: "font-sans",
@@ -272,11 +278,31 @@ function Editor({
     refs.current[selected]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [selected, deck.revising]);
 
+  // text block selection on the active slide (Konva layer + Tiptap editor)
+  const [textSel, setTextSel] = useState<TextSelection>(null);
+  const [tiptap, setTiptap] = useState<TiptapEditor | null>(null);
+  const [selFor, setSelFor] = useState(selected);
+  if (selFor !== selected) {
+    setSelFor(selected);
+    setTextSel(null);
+  }
+  const latest = useRef({ slides, theme, onChange });
+  useEffect(() => {
+    latest.current = { slides, theme, onChange };
+  });
+  const commitSlide = useCallback((i: number, next: Slide) => {
+    const { slides: cur, theme: th, onChange: change } = latest.current;
+    if (!cur[i]) return;
+    change({ theme: th, slides: cur.map((s, k) => (k === i ? next : s)) });
+  }, []);
+  const commitActive = useCallback((next: Slide) => commitSlide(selected, next), [commitSlide, selected]);
+  const activeSlide = slides[selected];
+
   // keyboard: ctrl/cmd+Z / shift+Z for undo/redo (outside text fields)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
+      if (el && (el.isContentEditable || el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
         if (e.shiftKey) onRedo();
@@ -311,11 +337,35 @@ function Editor({
         </span>
       </div>
 
+      {/* text formatting for the selected block */}
+      <div className="flex h-[52px] shrink-0 items-center overflow-x-auto border-b border-[#eceef3] bg-[#fafbfd] px-4">
+        {textSel && activeSlide ? (
+          <FormatBar
+            key={`${selected}-${textSel.path}`}
+            path={textSel.path}
+            edit={activeSlide.edits?.[textSel.path]}
+            theme={theme}
+            editor={textSel.editing ? tiptap : null}
+            onPatch={(p) => commitActive(patchEdit(activeSlide, textSel.path, p))}
+            onReset={() => commitActive(clearEdit(activeSlide, textSel.path))}
+            onDelete={() => {
+              commitActive(patchEdit(activeSlide, textSel.path, { hidden: true }));
+              setTextSel(null);
+            }}
+          />
+        ) : (
+          <p className="text-[13.5px] text-[#8a90a2]">
+            슬라이드의 글자를 클릭해 선택하세요 · 끌어서 이동, 양옆 손잡이로 너비 조절 · 한 번 더 클릭(또는 Enter)하면 내용을 고칠 수 있어요
+          </p>
+        )}
+      </div>
+
       <div className="min-h-0 flex-1 overflow-y-auto" style={{ background: `color-mix(in srgb, ${theme.bg} 92%, #000)` }}>
         <div className="mx-auto max-w-[1180px] px-20 py-10">
           {slides.map((s, i) => {
             const active = i === selected;
             const revising = deck.revising === i;
+            // the active slide gets the editor; a slide being rewritten stays read-only
             return (
               <div key={i} ref={(el) => void (refs.current[i] = el)} className="group/slide relative mb-4">
                 {/* side tools */}
@@ -334,6 +384,7 @@ function Editor({
                       onSelect(i + d);
                     }}
                     onDuplicate={() => insertAt(i + 1, structuredClone(s))}
+                    onResetEdits={s.edits ? () => commitSlide(i, { ...s, edits: undefined }) : undefined}
                     onDelete={() => {
                       commit(slides.filter((_, k) => k !== i));
                       onSelect(Math.max(0, Math.min(i, slides.length - 2)));
@@ -349,6 +400,19 @@ function Editor({
                   </button>
                 </div>
 
+                {active && !revising ? (
+                  <div className="relative overflow-hidden rounded-md ring-[3px] ring-[#5b9cf5]">
+                    <SlideEditor
+                      slide={s}
+                      theme={theme}
+                      eager={i < 2}
+                      sel={textSel}
+                      onSel={setTextSel}
+                      onCommit={commitActive}
+                      onEditor={setTiptap}
+                    />
+                  </div>
+                ) : (
                 <button
                   onClick={() => onSelect(i)}
                   aria-label={`슬라이드 ${i + 1} 선택`}
@@ -367,6 +431,7 @@ function Editor({
                     </span>
                   )}
                 </button>
+                )}
 
                 <div className="mt-2 flex items-center justify-between text-[12.5px]" style={{ color: `color-mix(in srgb, ${theme.fg} 55%, transparent)` }}>
                   <span>
@@ -489,18 +554,22 @@ function SlideMenu({
   onMove,
   onDuplicate,
   onDelete,
+  onResetEdits,
 }: {
   index: number;
   count: number;
   onMove: (d: -1 | 1) => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  /** Present when the slide has text edits to undo. */
+  onResetEdits?: () => void;
 }) {
   const { open, setOpen, ref } = usePopover();
   const items: { label: string; run: () => void; disabled?: boolean; danger?: boolean }[] = [
     { label: "위로 이동", run: () => onMove(-1), disabled: index === 0 },
     { label: "아래로 이동", run: () => onMove(1), disabled: index === count - 1 },
     { label: "복제", run: onDuplicate },
+    { label: "글자 편집 초기화", run: () => onResetEdits?.(), disabled: !onResetEdits },
     { label: "삭제", run: onDelete, disabled: count <= 1, danger: true },
   ];
   return (
@@ -513,7 +582,7 @@ function SlideMenu({
         <MoreIcon size={18} className="rotate-90" />
       </button>
       {open && (
-        <ul role="menu" className="absolute left-12 top-0 z-30 w-36 rounded-xl border border-[#e4e7ee] bg-white p-1 shadow-[0_12px_32px_rgba(20,30,60,0.16)]">
+        <ul role="menu" className="absolute left-12 top-0 z-30 w-44 rounded-xl border border-[#e4e7ee] bg-white p-1 shadow-[0_12px_32px_rgba(20,30,60,0.16)]">
           {items.map((it) => (
             <li key={it.label}>
               <button
@@ -555,18 +624,42 @@ function PrintDeck({ slides, theme }: { slides: Slide[]; theme: Theme }) {
 /** 스타일 · 공유 · 발표, shown in the top bar once the deck exists. */
 export function DeckActions({
   deck,
+  current,
   onTheme,
   onPresent,
 }: {
   deck: DeckState;
+  /** Slide selected in the editor (for "현재 슬라이드" exports). */
+  current: number;
   onTheme: (t: Theme) => void;
   onPresent: () => void;
 }) {
   const ready = deck.status === "done";
+  const [sharing, setSharing] = useState(false);
+  const slides = deck.slides.filter((s): s is Slide => Boolean(s));
   return (
     <div className="flex items-center gap-1.5">
       <StylePicker current={deck.theme} disabled={!ready} onPick={onTheme} />
-      <ShareMenu disabled={!ready} />
+      <button
+        onClick={() => setSharing(true)}
+        disabled={!ready}
+        className="flex h-[46px] items-center gap-2 rounded-full px-4 text-[17px] font-medium hover:bg-[#eef1f6] disabled:opacity-50"
+      >
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <rect x="5" y="11" width="14" height="10" rx="2" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+        공유
+      </button>
+      {sharing && (
+        <ShareDialog
+          title={deck.title}
+          slides={slides}
+          theme={deck.theme}
+          current={Math.min(current, Math.max(slides.length - 1, 0))}
+          onClose={() => setSharing(false)}
+        />
+      )}
       <button
         onClick={onPresent}
         disabled={!ready}
@@ -621,39 +714,6 @@ function StylePicker({ current, disabled, onPick }: { current: Theme; disabled: 
             })}
           </ul>
         </div>
-      )}
-    </div>
-  );
-}
-
-function ShareMenu({ disabled }: { disabled: boolean }) {
-  const { open, setOpen, ref } = usePopover();
-  return (
-    <div ref={ref} className="relative">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        disabled={disabled}
-        className="flex h-[46px] items-center gap-2 rounded-full px-4 text-[17px] font-medium hover:bg-[#eef1f6] disabled:opacity-50"
-      >
-        <UploadIcon size={19} />
-        내보내기
-      </button>
-      {open && (
-        <ul role="menu" className="absolute right-0 top-[52px] z-50 w-56 rounded-xl border border-[#e4e7ee] bg-white p-1.5 shadow-[0_12px_32px_rgba(20,30,60,0.16)]">
-          <li>
-            <button
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                window.print();
-              }}
-              className="w-full rounded-lg px-3 py-2.5 text-left text-[15px] hover:bg-[#f4f6fa]"
-            >
-              인쇄 · PDF로 저장
-              <span className="block text-[12.5px] text-[#8a90a2]">슬라이드 한 장이 한 페이지로 인쇄됩니다</span>
-            </button>
-          </li>
-        </ul>
       )}
     </div>
   );

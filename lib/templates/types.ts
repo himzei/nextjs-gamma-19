@@ -24,7 +24,41 @@ export type Img = {
 
 type Item = { title: string; body?: string };
 
-export type Slide =
+/** A Tiptap (ProseMirror) JSON node: rich text written in the slide editor. */
+export type RichDoc = {
+  type: string;
+  text?: string;
+  attrs?: Record<string, unknown>;
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+  content?: RichDoc[];
+};
+
+/**
+ * User edits to one text block of a slide, keyed by its path in the slide data
+ * (e.g. "title", "items.0.body"). Lengths are in cqw so they scale with the slide.
+ */
+export type TextEdit = {
+  /** Rich text replacing the plain field (the field still holds the plain text). */
+  doc?: RichDoc;
+  /** Offset from the layout position. */
+  dx?: number;
+  dy?: number;
+  /** Fixed box width. */
+  width?: number;
+  color?: string;
+  fontFamily?: string;
+  /** cqw */
+  fontSize?: number;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  align?: "left" | "center" | "right";
+  hidden?: boolean;
+};
+
+export type SlideEdits = Record<string, TextEdit>;
+
+export type Slide = (
   | {
       type: "cover";
       /** split: text | photo · image: photo behind text · box: photo with a solid title box */
@@ -68,7 +102,8 @@ export type Slide =
     }
   | { type: "timeline"; title: string; intro?: string; steps: { label: string; title: string; body: string }[] }
   | { type: "quote"; quote: string; author: string; role?: string; image?: Img }
-  | { type: "closing"; title: string; subtitle?: string; items?: string[]; contact?: string[] };
+  | { type: "closing"; title: string; subtitle?: string; items?: string[]; contact?: string[] }
+) & { edits?: SlideEdits };
 
 export type Template = {
   slug: string;

@@ -128,3 +128,23 @@ button:disabled {
     break-after: page;
   }
 }
+
+/* Tiptap editor laid over a slide text block (see slide-edit/TextEditor.tsx) */
+.slide-tt {
+  outline: none;
+  caret-color: currentColor;
+}
+.slide-tt p {
+  margin: 0;
+}
+.slide-tt mark {
+  background: var(--hl-bg);
+  color: var(--hl-fg);
+  padding: 0 0.18em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.slide-tt mark[data-color] {
+  color: inherit;
+  padding: 0 0.1em;
+}
